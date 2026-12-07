@@ -35,7 +35,7 @@ function LoginPageInner() {
     const res = await fetch('/api/auth/client-login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clientId: client.id, pin: password }),
+      body: JSON.stringify({ slug: client.slug, pin: password }),
     })
     const data = await res.json()
     if (res.ok) {

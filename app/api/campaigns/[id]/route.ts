@@ -1,15 +1,20 @@
 export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase'
+import { getClientIdFromRequest } from '@/lib/get-client-id'
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const clientId = getClientIdFromRequest(req)
+  if (!clientId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const db = createServiceClient()
 
   const { data: campaign } = await db
     .from('cada_campaigns')
     .select('*')
     .eq('id', id)
+    .eq('client_id', clientId)
     .single()
 
   if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -34,7 +39,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .from('cada_scheduled_posts')
       .select('metadata')
       .in('status', ['pending', 'published'])
-    // scheduled posts don't have content_item_id — use milestone_index from content items
     scheduledMap = {}
     for (const s of scheduled ?? []) {
       const meta = s.metadata as Record<string, unknown> | null
@@ -57,6 +61,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const clientId = getClientIdFromRequest(req)
+  if (!clientId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const db = createServiceClient()
   const body = await req.json()
 
@@ -67,7 +74,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (summary !== undefined) updates.summary = summary
   if (objective !== undefined) updates.objective = objective
 
-  const { error } = await db.from('cada_campaigns').update(updates).eq('id', id)
+  const { error } = await db
+    .from('cada_campaigns')
+    .update(updates)
+    .eq('id', id)
+    .eq('client_id', clientId)
+
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
 
   return NextResponse.json({ success: true })
