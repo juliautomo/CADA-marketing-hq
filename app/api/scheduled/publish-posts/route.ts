@@ -13,6 +13,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  // Authorization header for internal API calls — bypasses the JWT session check in proxy.ts
+  const internalAuth = { 'Authorization': `Bearer ${cronSecret}` }
+
   const { searchParams } = new URL(req.url)
   const force = searchParams.get('force') === 'true'
   const postId = searchParams.get('post_id')
@@ -36,8 +39,9 @@ export async function GET(req: Request) {
       try {
         const res = await fetch(`${APP_URL}/api/agents/post-queue/approve-and-generate`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...clientHeader },
+          headers: { 'Content-Type': 'application/json', ...clientHeader, ...internalAuth },
           body: JSON.stringify({ id: post.id }),
+          redirect: 'manual',
         })
         if (!res.ok) {
           const json = await res.json().catch(() => ({}))
@@ -76,7 +80,8 @@ export async function GET(req: Request) {
         const mediaUrls = Array.isArray(post.media_urls) && post.media_urls.length > 1 ? post.media_urls : undefined
         res = await fetch(`${APP_URL}/api/instagram/post`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...clientHeader },
+          headers: { 'Content-Type': 'application/json', ...clientHeader, ...internalAuth },
+          redirect: 'manual',
           body: JSON.stringify({
             mediaUrl: post.media_url,
             mediaUrls,
@@ -87,7 +92,8 @@ export async function GET(req: Request) {
       } else if (post.platform === 'tiktok') {
         res = await fetch(`${APP_URL}/api/tiktok/post`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...clientHeader },
+          headers: { 'Content-Type': 'application/json', ...clientHeader, ...internalAuth },
+          redirect: 'manual',
           body: JSON.stringify({
             videoUrl: post.media_url,
             caption: post.caption,

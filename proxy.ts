@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
+import { timingSafeEqual } from 'crypto'
 
 const PUBLIC_PATHS = ['/login', '/api/auth/client-login', '/api/auth/reset-pin', '/api/auth/logout', '/api/clients']
 
@@ -21,12 +22,18 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next()
   }
 
-  // Allow cron requests authenticated via CRON_SECRET
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret && pathname.startsWith('/api/scheduled/')) {
+  // Allow internal server-to-server calls authenticated with CRON_SECRET on any /api/ route.
+  // The x-client-id header they provide is trusted as-is (set from DB, not user input).
+  if (pathname.startsWith('/api/')) {
+    const cronSecret = process.env.CRON_SECRET
     const auth = req.headers.get('authorization')
-    if (auth === `Bearer ${cronSecret}`) {
-      return NextResponse.next()
+    if (cronSecret && auth && auth.startsWith('Bearer ')) {
+      const provided = auth.slice(7)
+      const a = Buffer.from(provided.padEnd(64))
+      const b = Buffer.from(cronSecret.padEnd(64))
+      if (a.length === b.length && timingSafeEqual(a, b)) {
+        return NextResponse.next()
+      }
     }
   }
 
